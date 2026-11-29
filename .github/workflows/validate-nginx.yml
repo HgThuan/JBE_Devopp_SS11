@@ -1,0 +1,54 @@
+name: Validate Nginx Configs & Shell Scripts
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts syntax
+        run: |
+          bash -n ex_03/setup-ssl.sh
+          bash -n ex_04/deploy-reload.sh
+          echo "Shell scripts syntax OK"
+
+      - name: Generate temporary self-signed SSL cert for Nginx validation
+        run: |
+          mkdir -p /tmp/certs/api.my-ecommerce.com
+          openssl req -x509 -nodes -days 1 -newkey rsa:2048 \
+            -keyout /tmp/certs/api.my-ecommerce.com/privkey.pem \
+            -out /tmp/certs/api.my-ecommerce.com/fullchain.pem \
+            -subj "/CN=api.my-ecommerce.com"
+
+      - name: Test all Nginx configurations with nginx -t
+        run: |
+          docker pull nginx:alpine
+
+          echo "=== Testing ex_01/default.conf ==="
+          docker run --rm \
+            -v "${{ github.workspace }}/ex_01/default.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:alpine nginx -t
+
+          echo "=== Testing ex_02/default.conf ==="
+          docker run --rm \
+            -v "${{ github.workspace }}/ex_02/default.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:alpine nginx -t
+
+          echo "=== Testing ex_03/api.my-ecommerce.com.conf ==="
+          docker run --rm \
+            -v "${{ github.workspace }}/ex_03/api.my-ecommerce.com.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "/tmp/certs/api.my-ecommerce.com:/etc/letsencrypt/live/api.my-ecommerce.com:ro" \
+            nginx:alpine nginx -t
+
+          echo "=== Testing ex_04/default.conf ==="
+          docker run --rm \
+            -v "${{ github.workspace }}/ex_04/default.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:alpine nginx -t
